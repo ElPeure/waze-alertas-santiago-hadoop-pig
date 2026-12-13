@@ -1,43 +1,44 @@
-## Estructura de la Aplicación
+# Alertas de tránsito de Waze en Santiago: scraping y procesamiento con Pig
 
-1. **Scrapper**:
-    - Recopila los datos de la pagina [Waze](https://www.waze.com/es-419/live-map/) para luego extraer las alertas publicadas en Santiago de Chile.
-    - Separa la ciudad en 4 áreas distintas para poder recopilar la mayor cantidad de alertas posible.
+Proyecto del curso de Sistemas Distribuidos (UDP). Recolecta las alertas que aparecen en el [mapa en vivo de Waze](https://www.waze.com/es-419/live-map/) para Santiago, las guarda y después las limpia y agrupa con Apache Pig sobre Hadoop.
 
-2. **Data Storage**:
-    - Almacena los datos extraidos del scrapper para ser consumidos por el siguiente modulo.
+## Módulos
 
-3. **Filtrado y Homogenizacion**:
-    - Con los datos del Data Storage se realiza un proceso de limpieza de datos, el cual elimina los datos erroneos, incompletos o repetidos.
-    - Agrupa los datos recopilados segun caracecteristicas similares.
+**Scraper (`scraper.py`).** Usa Selenium con Chrome en modo headless y BeautifulSoup. La ciudad se divide en 4 zonas (Maipú, Conchalí, Providencia y Pudahuel) y cada una se scrapea en un hilo distinto con `ThreadPoolExecutor`, para cubrir más alertas en menos tiempo.
 
-4. **Processing**:
-    - Se procesan los datos del modulo anterior para realizar consultas y transformaciones complejas de datos para posterior análisis
+**Almacenamiento.** Las alertas se guardan en MySQL con la ventana de tiempo, el tipo de alerta, la zona y la cantidad.
 
+**Filtrado y agrupación (`filtrado.pig`).**
+- Saca filas vacías o con conteo inválido.
+- Normaliza tipo y zona.
+- Agrupa por tipo, zona y ventana de tiempo, y genera el total de incidentes con una descripción.
+- El resultado queda en HDFS.
 
-## Tecnologías Utilizadas
+## Tecnologías
 
-- **Docker**: Conteneriza todos los servicios y simplificar la implementación.
-- **Selenium**: Automatizacion de pruebas en aplicaciones web por medio de varios navegadores.
-- **BeautifulSoup**: Recupera el HTML dejado por Selenium y extrae los datos. Herramienta principal para el scrapping.
-- **Mysql**: Sistema de Gestión de base de datos que utiliza lenguaje SQL (Structured Query Language) que nos permite almacenar la información del scraper.
-- **Apache Pig**: Framework de código abierto que permite procesar grandes conjuntos de datos complejos, en nuestro caso nos permite agrupar y analizar el comportamiento de las alertas de la plataforma Waze. 
+Python, Selenium, BeautifulSoup, MySQL 8, Apache Pig, Hadoop 3.2 (HDFS), Docker Compose.
 
-## Instrucciones de Instalación
+## Cómo correrlo
 
-1. **Levantar servicios (contenedores) y esperar unos segundos**
-    docker-compose up --build
-
-2. **Ejecutar codigo scraper.py (en otra terminal)**
-    docker-compose run --rm waze-scraper
-
-3. **Abrir otra terminal para entrar en contenedor Pig para filtrado y carga de archivo csv**
-    docker exec -it pig bash
-    hdfs dfs -mkdir -p /user/hadoop
-    hdfs dfs -put /data/alerts.csv /user/hadoop/alerts.csv
-
-4. **Ejecutar Filtrado.pig en Pig**
-    pig -x mapreduce /data/filtrado.pig
-
-5. **Ver Resultados**
-    hdfs dfs -cat /user/hadoop/alertas_filtradas/part-*
+1. Levantar los contenedores:
+   ```bash
+   docker compose up --build
+   ```
+2. En otra terminal, ejecutar el scraper:
+   ```bash
+   docker compose run --rm waze-scraper
+   ```
+3. Entrar al contenedor de Pig y subir el CSV a HDFS:
+   ```bash
+   docker exec -it pig bash
+   hdfs dfs -mkdir -p /user/hadoop
+   hdfs dfs -put /data/alerts.csv /user/hadoop/alerts.csv
+   ```
+4. Ejecutar el filtrado:
+   ```bash
+   pig -x mapreduce /data/filtrado.pig
+   ```
+5. Ver los resultados:
+   ```bash
+   hdfs dfs -cat /user/hadoop/alertas_filtradas/part-*
+   ```
